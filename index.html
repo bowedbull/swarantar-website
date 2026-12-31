@@ -66,27 +66,61 @@
 </main>
 <footer><div class="brand"><span class="brand-mark" aria-hidden="true">♫</span><span><span class="brand-name">Swarantar</span><span class="brand-tag">Discover Your Voice</span></span></div><p>Know the Songs. Now Own Your Voice.</p><p>&copy; <span id="year"></span> Swarantar. All rights reserved.</p></footer>
 <script>
-// Create natural video thumbnails from the actual opening frame of each uploaded clip.
-// This avoids AI-generated imagery and does not require separate poster files.
+// Build genuine thumbnails from each uploaded video (no AI images or extra files).
+// A separate muted video element seeks slightly into the clip so the poster is
+// captured after a real frame has been decoded, rather than while it is still black.
 document.querySelectorAll(".media-card video").forEach(function(video){
-  function captureOpeningFrame(){
-    if(video.dataset.thumbnailReady === "true" || !video.videoWidth || !video.videoHeight) return;
+  const source = video.querySelector("source");
+  const videoUrl = source ? source.getAttribute("src") : video.getAttribute("src");
+  if (!videoUrl) return;
+
+  video.setAttribute("preload", "metadata");
+
+  const thumbnailVideo = document.createElement("video");
+  thumbnailVideo.muted = true;
+  thumbnailVideo.playsInline = true;
+  thumbnailVideo.preload = "auto";
+  thumbnailVideo.src = videoUrl;
+
+  let finished = false;
+
+  function makePoster(){
+    if (finished || !thumbnailVideo.videoWidth || !thumbnailVideo.videoHeight) return;
     try {
-      const canvas=document.createElement("canvas");
-      canvas.width=video.videoWidth;
-      canvas.height=video.videoHeight;
-      const context=canvas.getContext("2d");
-      context.drawImage(video,0,0,canvas.width,canvas.height);
-      video.poster=canvas.toDataURL("image/jpeg",0.84);
-      video.dataset.thumbnailReady="true";
-      video.pause();
-      if(video.currentTime !== 0) video.currentTime=0;
-    } catch(error) {
-      // If a browser blocks frame capture, its normal video preview remains available.
+      const canvas = document.createElement("canvas");
+      canvas.width = thumbnailVideo.videoWidth;
+      canvas.height = thumbnailVideo.videoHeight;
+      const context = canvas.getContext("2d");
+      context.drawImage(thumbnailVideo, 0, 0, canvas.width, canvas.height);
+      const posterUrl = canvas.toDataURL("image/jpeg", 0.88);
+      video.setAttribute("poster", posterUrl);
+      finished = true;
+      thumbnailVideo.pause();
+      thumbnailVideo.removeAttribute("src");
+      thumbnailVideo.load();
+    } catch (error) {
+      // Keep the native player available if a browser cannot create a poster.
     }
   }
-  video.addEventListener("loadeddata",captureOpeningFrame,{once:true});
-  if(video.readyState >= 2) captureOpeningFrame();
+
+  thumbnailVideo.addEventListener("loadedmetadata", function(){
+    const seekTo = Number.isFinite(thumbnailVideo.duration) && thumbnailVideo.duration > 0
+      ? Math.min(1.5, Math.max(0.01, thumbnailVideo.duration * 0.12))
+      : 0.5;
+    try {
+      thumbnailVideo.currentTime = seekTo;
+    } catch (error) {
+      // The fallback events below will still try to capture the first decoded frame.
+    }
+  }, { once: true });
+
+  thumbnailVideo.addEventListener("seeked", makePoster, { once: true });
+  thumbnailVideo.addEventListener("error", function(){
+    thumbnailVideo.removeAttribute("src");
+    thumbnailVideo.load();
+  }, { once: true });
+
+  thumbnailVideo.load();
 });
 
 // Keep only one media item playing at a time across singing videos,
@@ -94,16 +128,36 @@ document.querySelectorAll(".media-card video").forEach(function(video){
 document.querySelectorAll("video, audio").forEach(function(media){
   media.addEventListener("play", function(){
     document.querySelectorAll("video, audio").forEach(function(other){
-      if(other !== media && !other.paused){
-        other.pause();
-      }
+      if(other !== media && !other.paused) other.pause();
     });
   });
 });
-document.getElementById("year").textContent=new Date().getFullYear();
-const menuToggle=document.getElementById("menuToggle"),navLinks=document.getElementById("navLinks");
-menuToggle.addEventListener("click",()=>{const open=navLinks.classList.toggle("open");menuToggle.setAttribute("aria-expanded",String(open));menuToggle.textContent=open?"×":"☰";});
-navLinks.querySelectorAll("a").forEach(link=>link.addEventListener("click",()=>{navLinks.classList.remove("open");menuToggle.setAttribute("aria-expanded","false");menuToggle.textContent="☰";}));
-document.getElementById("enquiryForm").addEventListener("submit",function(e){e.preventDefault();const name=document.getElementById("visitorName").value.trim(),phone=document.getElementById("visitorPhone").value.trim(),interest=document.getElementById("classType").value,message=document.getElementById("visitorMessage").value.trim();const body="Hello Subhangi, I'm interested in Swarantar classes.\n\nName: "+name+"\nPhone: "+phone+"\nInterested in: "+interest+(message?"\nMessage: "+message:"");window.open("https://wa.me/918456942992?text="+encodeURIComponent(body),"_blank","noopener");});
+
+document.getElementById("year").textContent = new Date().getFullYear();
+const menuToggle = document.getElementById("menuToggle");
+const navLinks = document.getElementById("navLinks");
+menuToggle.addEventListener("click", function(){
+  const open = navLinks.classList.toggle("open");
+  menuToggle.setAttribute("aria-expanded", String(open));
+  menuToggle.textContent = open ? "×" : "☰";
+});
+navLinks.querySelectorAll("a").forEach(function(link){
+  link.addEventListener("click", function(){
+    navLinks.classList.remove("open");
+    menuToggle.setAttribute("aria-expanded", "false");
+    menuToggle.textContent = "☰";
+  });
+});
+document.getElementById("enquiryForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  const name = document.getElementById("visitorName").value.trim();
+  const phone = document.getElementById("visitorPhone").value.trim();
+  const interest = document.getElementById("classType").value;
+  const message = document.getElementById("visitorMessage").value.trim();
+  const body = "Hello Subhangi, I'm interested in Swarantar classes.\n\nName: " + name +
+    "\nPhone: " + phone + "\nInterested in: " + interest +
+    (message ? "\nMessage: " + message : "");
+  window.open("https://wa.me/918456942992?text=" + encodeURIComponent(body), "_blank", "noopener");
+});
 </script>
 </body></html>
